@@ -676,7 +676,7 @@ async function initialize() {
             <div class="loading-content">
                 <h3>⚠️ MapTiler API Key Missing</h3>
                 <p><strong>Cannot load map tiles.</strong></p>
-                <p style="font-size: 12px; color: #666; margin-top: 15px;">Contact maxp@maxp.net for help.</p>
+                <p style="font-size: 12px; color: #666; margin-top: 15px;">Contact max.poletto@gmail.com for help.</p>
             </div>
         `;
         isInitializing = false;

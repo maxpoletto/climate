@@ -103,7 +103,7 @@ class Geocoder:
         self.session = requests.Session()
         self.session.headers.update({
             'User-Agent': ('Swiss Energy Explorer' +
-                           ' (https://maxp.net/ch-energy, contact: maxp@maxp.net)')
+                           ' (https://poletto.org/ch-energy/, contact: max.poletto@gmail.com)')
         })
 
     def load(self):
