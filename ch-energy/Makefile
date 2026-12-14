@@ -24,7 +24,7 @@ build:
 	cp $(addprefix app/,$(UI)) $(SITE)/
 
 test:
-	python3 -B bin/test_prepare_data.py
+	python3 -B -m unittest discover -s bin
 
 preview: build
 	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
@@ -40,6 +40,7 @@ deploy-staging: build
 
 deploy-prod:
 	"$(PUBLISH)" ch-energy promote
+	ssh "$(IMPORT_HOST)" 'cd $(IMPORTER) && test -s ../production/index.html && python3 -' < bin/install_cron.py
 
 deploy-status:
 	"$(PUBLISH)" ch-energy status
@@ -97,6 +98,7 @@ test-server: import
 %.json: %.json.gz
 	gunzip -kf "$<"
 
+# Standalone local imports only. Production cron is installed by deploy-prod.
 setup-cron:
 	bin/setup_cron.sh
 

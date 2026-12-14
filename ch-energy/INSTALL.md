@@ -9,11 +9,11 @@ and its scheduled updates run on the personal VM.
 | Command | Result |
 | --- | --- |
 | `make build` | Copy the HTML, CSS and JavaScript to `build/ch-energy/`. |
-| `make test` | Check data publication and failed imports with local fixtures. |
+| `make test` | Test data publication and cron setup with local fixtures. |
 | `make preview` | Serve <http://127.0.0.1:8000/ch-energy/> with local data. Override `PORT` if needed. |
 | `make deploy-staging` | Build and upload the three UI files to <https://stage.poletto.org/ch-energy/>. |
 | `make deploy-status` | Show release hashes for staging, production and the previous production version. |
-| `make deploy-prod` | Verify and promote the current staging release to <https://poletto.org/ch-energy/>. |
+| `make deploy-prod` | Promote the verified staging release to <https://poletto.org/ch-energy/> and ensure the import schedule is installed. |
 | `make rollback` | Swap the last two distinct production releases. Staging stays put. |
 
 Test the map, production and trade tabs and a saved URL before promotion.
@@ -50,21 +50,21 @@ The two example datasets alone are incomplete.
 4. Open <https://stage.poletto.org/ch-energy/> with the preview login.
    Check that tiles, facility markers, both charts and the update date load.
    Run `make refresh-data` to test the new importer and check staging again.
-5. Run `make deploy-prod`. Verify <https://poletto.org/ch-energy/> and a
-   saved `?s=` URL there. From `~/src/system/ansible`, review
-   `make maxpdotnet-check` and apply `make maxpdotnet`. Check the old
-   bookmark and the redirect before publishing the updated maxp.net homepage.
-6. On the VM, edit the existing import user's crontab with `crontab -e`.
-   Keep each job's schedule and logging. Replace its old working directory
-   and `make import` command with the following command.
+5. Run `make deploy-prod`. After promotion succeeds, this switches the VM
+   user's existing CH Energy jobs to `make update-shared` in the new importer
+   directory, keeping their schedules and logging. With no previous job it
+   installs a daily 06:24 server-time import. Repeating the command leaves
+   an already configured crontab untouched. Skip `make setup-cron`, which
+   schedules a standalone local import.
+6. Verify <https://poletto.org/ch-energy/> and a saved `?s=` URL. From
+   `~/src/system/ansible`, review `make maxpdotnet-check` and apply
+   `make maxpdotnet`. Check the old bookmark and the redirect before
+   publishing the updated maxp.net homepage. Verify the next scheduled update.
 
-   ```sh
-   cd /var/www/ch-energy/importer && make update-shared
-   ```
-
-   Check `crontab -l` for duplicates and verify the next scheduled update.
-   The old `setup-cron` helper adds a separate weekly local import and
-   should be skipped here.
+If cron setup fails, the UI has already been promoted. Check the import
+user's crontab before switching the redirect. Unrecognized import commands
+and conflicting log destinations require review. Rerun `make deploy-prod`
+with the same staged release to retry.
 
 ## Data maintenance
 
