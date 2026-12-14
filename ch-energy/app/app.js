@@ -162,7 +162,7 @@ function serializeStateToURL() {
     }
 
     serializeTimeout = setTimeout(() => {
-        const encodedState = btoa(JSON.stringify(appState));
+        const encodedState = encodeURIComponent(btoa(JSON.stringify(appState)));
 
         // Update URL without triggering a page reload
         const newURL = `${window.location.pathname}?s=${encodedState}`;
@@ -195,7 +195,8 @@ function deserializeStateFromURL() {
     if (!encodedState) return;
 
     try {
-        const state = JSON.parse(atob(encodedState));
+        // Older bookmarks used raw base64. URLSearchParams decodes '+' as a space.
+        const state = JSON.parse(atob(encodedState.replace(/ /g, '+')));
         if (!state || typeof state !== 'object') {
             console.warn('Invalid state');
             return;
