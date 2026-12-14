@@ -1,45 +1,101 @@
-.PHONY: all import prod-data test-data test-server \
-setup-cron remove-cron clean clean-docker clean-all
+.PHONY: all build test preview deploy-staging deploy-prod deploy-status rollback \
+	deploy-importer seed-data refresh-data seed-shared update-shared \
+	docker-build import prod-data test-data test-server setup-cron remove-cron \
+	clean clean-docker clean-all
 
-ROOT_PATH = app
-DATA_PATH = $(ROOT_PATH)/data
-JSON_FILES = $(DATA_PATH)/facilities.json $(DATA_PATH)/production.json $(DATA_PATH)/trade.json
+PUBLISH ?= ../../system/bin/publish-project
+PORT ?= 8000
+IMPORT_HOST ?= maxp@dev.maxp.net
+IMPORTER = /var/www/ch-energy/importer
+OLD_APP ?= /var/www/maxp/html/ch-energy
+SHARED = ../shared
+IMAGE = ch-energy-importer:poletto
+DATA_PATH = app/data
+JSON_FILES = $(addprefix $(DATA_PATH)/,facilities.json production.json trade.json)
 GZ_FILES = $(JSON_FILES:.json=.json.gz)
+SITE = build/ch-energy
+UI = index.html app.js style.css
 
-all:
-	@echo "Use 'make test-server' to start the test server"
-	@echo "Use 'make prod-data' to set up data for the production server"
-	@echo "Use 'make test-data' to set up data for the test server"
-	@echo "Use 'make import' to import data from online sources"
-	@echo "Use 'make setup-cron' to set up weekly cron job"
-	@echo "Use 'make clean' or 'make clean-all' to clean up"
-	@echo ""
-	@echo "First time setup: write MapTiler API key to app/maptiler-key.txt"
+all: build
 
-docker-build: Dockerfile requirements.txt bin/import_data.py
-	docker build -t ch-energy-importer .
-	@touch docker-build
+# These three files are the entire release. Runtime inputs stay outside it.
+build:
+	mkdir -p $(SITE)
+	cp $(addprefix app/,$(UI)) $(SITE)/
+
+test:
+	python3 -B bin/test_prepare_data.py
+
+preview: build
+	@set -eu; root=$$(mktemp -d); trap 'rm -rf "$$root"' EXIT; \
+	test -s app/maptiler-key.txt || { echo "Put your browser key in app/maptiler-key.txt" >&2; exit 1; }; \
+	mkdir "$$root/ch-energy"; \
+	cp $(addprefix $(SITE)/,$(UI)) app/maptiler-key.txt "$$root/ch-energy/"; \
+	python3 bin/prepare_data.py $(DATA_PATH) "$$root/ch-energy/data"; \
+	echo "Open http://127.0.0.1:$(PORT)/ch-energy/"; \
+	python3 -m http.server --bind 127.0.0.1 --directory "$$root" $(PORT)
+
+deploy-staging: build
+	"$(PUBLISH)" ch-energy staging $(SITE)
+
+deploy-prod:
+	"$(PUBLISH)" ch-energy promote
+
+deploy-status:
+	"$(PUBLISH)" ch-energy status
+
+rollback:
+	"$(PUBLISH)" ch-energy rollback
+
+# The importer has a separate lifecycle from the web UI.
+deploy-importer:
+	rsync -rtR --chmod=D755,F644 Makefile Dockerfile .dockerignore requirements.txt \
+		bin/import_data.py bin/prepare_data.py "$(IMPORT_HOST):$(IMPORTER)/"
+	ssh "$(IMPORT_HOST)" 'make -C $(IMPORTER) docker-build'
+
+seed-data:
+	ssh "$(IMPORT_HOST)" 'make -C $(IMPORTER) seed-shared'
+
+refresh-data:
+	ssh "$(IMPORT_HOST)" 'make -C $(IMPORTER) update-shared'
+
+# VM only. Copy existing server state once, without overwriting a live setup.
+seed-shared:
+	test -s "$(OLD_APP)/maptiler-key.txt"
+	test -s "$(OLD_APP)/data/geocode-cache.txt"
+	test ! -e $(SHARED)/data && test ! -e $(SHARED)/maptiler-key.txt
+	mkdir -p $(DATA_PATH)
+	cp -n "$(OLD_APP)/data/geocode-cache.txt" $(DATA_PATH)/
+	chmod 600 $(DATA_PATH)/geocode-cache.txt
+	umask 022 && python3 bin/prepare_data.py "$(OLD_APP)/data" $(SHARED)/data
+	install -m 0644 "$(OLD_APP)/maptiler-key.txt" $(SHARED)/maptiler-key.txt
+
+update-shared:
+	@test -s $(SHARED)/maptiler-key.txt || { echo "Run make seed-data first" >&2; exit 1; }
+	$(MAKE) import
+	python3 bin/prepare_data.py $(DATA_PATH) $(SHARED)/data
+
+docker-build:
+	docker build -t $(IMAGE) .
 
 import: docker-build
 	mkdir -p $(DATA_PATH)
-	docker run --rm \
-		-v $(PWD)/$(DATA_PATH):/app/data \
-		ch-energy-importer \
+	docker run --rm --user "$$(id -u):$$(id -g)" \
+		-v "$(CURDIR)/$(DATA_PATH):/app/data" \
+		$(IMAGE) \
 		--dest_root . --geocode-cache data/geocode-cache.txt
 
 prod-data: import
 	chmod 444 $(GZ_FILES)
 
-test-data: import $(JSON_FILES)
-	@echo "Test files are up to date"
+test-data: import
+	$(MAKE) $(JSON_FILES)
 
-test-server: test-data
-	@echo "Starting development server..."
-	cd $(ROOT_PATH) && python3 -m http.server 8000 &
+test-server: import
+	$(MAKE) preview
 
 %.json: %.json.gz
-	@echo "Decompressing $@"
-	gunzip -k $<
+	gunzip -kf "$<"
 
 setup-cron:
 	bin/setup_cron.sh
@@ -48,12 +104,9 @@ remove-cron:
 	bin/remove_cron.sh
 
 clean:
-	@echo "Cleaning up..."
-	rm -f $(JSON_FILES)
+	rm -f $(JSON_FILES) $(addprefix $(SITE)/,$(UI))
 
 clean-docker:
-	@echo "Cleaning Docker build cache..."
-	rm -f docker-build
-	docker rmi ch-energy-importer 2>/dev/null || true
+	docker rmi $(IMAGE)
 
 clean-all: clean clean-docker remove-cron

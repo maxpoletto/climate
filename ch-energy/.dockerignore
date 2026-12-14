@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!requirements.txt
+!bin/
+bin/*
+!bin/import_data.py

@@ -5,3 +5,5 @@ data
 docker-build
 .DS_Store
 .vscode/
+
+/build/
