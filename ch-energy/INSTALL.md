@@ -15,6 +15,11 @@ and its scheduled updates run on the personal VM.
 | `make deploy-status` | Show release hashes for staging, production and the previous production version. |
 | `make deploy-prod` | Promote the verified staging release to <https://poletto.org/ch-energy/> and ensure the import schedule is installed. |
 | `make rollback` | Swap the last two distinct production releases. Staging stays put. |
+| `make prune-check` | List unreferenced releases on the server without removing them. |
+| `make prune` | Run the same cleanup that follows staging and promotion. |
+
+Successful staging uploads and promotions keep only the releases linked
+by `staging`, `production` and `previous`. Rollback goes back one release.
 
 Test the map, production and trade tabs and a saved URL before promotion.
 Staging and production read the same published data. A UI rollback leaves

@@ -1,4 +1,4 @@
-.PHONY: all build test preview deploy-staging deploy-prod deploy-status rollback \
+.PHONY: all build test preview deploy-staging deploy-prod deploy-status rollback prune-check prune \
 	deploy-importer seed-data refresh-data seed-shared update-shared \
 	docker-build import prod-data test-data test-server setup-cron remove-cron \
 	clean clean-docker clean-all
@@ -45,8 +45,8 @@ deploy-prod:
 deploy-status:
 	"$(PUBLISH)" ch-energy status
 
-rollback:
-	"$(PUBLISH)" ch-energy rollback
+rollback prune-check prune:
+	"$(PUBLISH)" ch-energy $@
 
 # The importer has a separate lifecycle from the web UI.
 deploy-importer:
