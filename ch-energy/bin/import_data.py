@@ -524,33 +524,36 @@ def main():
         csv_path = download_facilities()
         facilities_data = import_facilities(csv_path, Geocoder(args.geocode_cache))
 
-        if facilities_data:
-            save_compressed_json(
-                facilities_data,
-                os.path.join(args.dest_root, 'data', 'facilities.json.gz'),
-            )
+        if not facilities_data:
+            raise ValueError("No facilities records returned")
+        save_compressed_json(
+            facilities_data,
+            os.path.join(args.dest_root, 'data', 'facilities.json.gz'),
+        )
 
     # Import production data
     if not args.facilities_only and not args.trade_only:
         csv_content = download_csv(PRODUCTION_URL, "production")
         production_data = import_production(csv_content)
 
-        if production_data:
-            save_compressed_json(
-                production_data,
-                os.path.join(args.dest_root, 'data', 'production.json.gz'),
-            )
+        if not production_data:
+            raise ValueError("No production records returned")
+        save_compressed_json(
+            production_data,
+            os.path.join(args.dest_root, 'data', 'production.json.gz'),
+        )
 
     # Import trade data
     if not args.facilities_only and not args.production_only:
         csv_content = download_csv(TRADE_URL, "trade")
         trade_data = import_trade(csv_content)
 
-        if trade_data:
-            save_compressed_json(
-                trade_data,
-                os.path.join(args.dest_root, 'data', 'trade.json.gz'),
-            )
+        if not trade_data:
+            raise ValueError("No trade records returned")
+        save_compressed_json(
+            trade_data,
+            os.path.join(args.dest_root, 'data', 'trade.json.gz'),
+        )
 
     if args.summary:
         print_summary(facilities_data, production_data, trade_data)
