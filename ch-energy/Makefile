@@ -1,13 +1,13 @@
 .PHONY: all build test preview deploy-staging deploy-prod deploy-status rollback prune-check prune \
-	deploy-importer seed-data refresh-data seed-shared update-shared \
+	deploy-importer seed-data refresh-data update-shared \
 	docker-build import prod-data test-data test-server setup-cron remove-cron \
 	clean clean-docker clean-all
 
 PUBLISH ?= ../../system/bin/publish-project
 PORT ?= 8000
 IMPORT_HOST ?= maxp@dev.maxp.net
-IMPORTER = /var/www/ch-energy/importer
-OLD_APP ?= /var/www/maxp/html/ch-energy
+REMOTE_ROOT = /var/www/ch-energy
+IMPORTER = $(REMOTE_ROOT)/importer
 SHARED = ../shared
 IMAGE = ch-energy-importer:poletto
 DATA_PATH = app/data
@@ -54,27 +54,27 @@ deploy-importer:
 		bin/import_data.py bin/prepare_data.py "$(IMPORT_HOST):$(IMPORTER)/"
 	ssh "$(IMPORT_HOST)" 'make -C $(IMPORTER) docker-build'
 
+# First install only. Keep the private cache separate from published data.
 seed-data:
-	ssh "$(IMPORT_HOST)" 'make -C $(IMPORTER) seed-shared'
+	@test -s app/maptiler-key.txt || { echo "Put your browser key in app/maptiler-key.txt" >&2; exit 1; }
+	ssh "$(IMPORT_HOST)" 'set -e; cd $(IMPORTER); \
+		if test -e $(SHARED)/maptiler-key.txt || test -e $(SHARED)/data; then \
+			echo "CH Energy already initialized. Use make refresh-data for updates." >&2; exit 1; \
+		fi; \
+		umask 022; mkdir -p $(SHARED); mkdir -p -m 700 $(DATA_PATH)'
+	if test -s $(DATA_PATH)/geocode-cache.txt; then \
+		rsync -p --ignore-existing --chmod=F600 $(DATA_PATH)/geocode-cache.txt "$(IMPORT_HOST):$(IMPORTER)/$(DATA_PATH)/"; \
+	fi
+	rsync -p --ignore-existing --chmod=F644 app/maptiler-key.txt "$(IMPORT_HOST):$(REMOTE_ROOT)/shared/"
+	$(MAKE) refresh-data
 
 refresh-data:
 	ssh "$(IMPORT_HOST)" 'make -C $(IMPORTER) update-shared'
 
-# VM only. Copy existing server state once, without overwriting a live setup.
-seed-shared:
-	test -s "$(OLD_APP)/maptiler-key.txt"
-	test -s "$(OLD_APP)/data/geocode-cache.txt"
-	test ! -e $(SHARED)/data && test ! -e $(SHARED)/maptiler-key.txt
-	mkdir -p $(DATA_PATH)
-	cp -n "$(OLD_APP)/data/geocode-cache.txt" $(DATA_PATH)/
-	chmod 600 $(DATA_PATH)/geocode-cache.txt
-	umask 022 && python3 bin/prepare_data.py "$(OLD_APP)/data" $(SHARED)/data
-	install -m 0644 "$(OLD_APP)/maptiler-key.txt" $(SHARED)/maptiler-key.txt
-
 update-shared:
 	@test -s $(SHARED)/maptiler-key.txt || { echo "Run make seed-data first" >&2; exit 1; }
 	$(MAKE) import
-	python3 bin/prepare_data.py $(DATA_PATH) $(SHARED)/data
+	umask 022 && python3 bin/prepare_data.py $(DATA_PATH) $(SHARED)/data
 
 docker-build:
 	docker build -t $(IMAGE) .

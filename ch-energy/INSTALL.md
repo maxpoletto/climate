@@ -35,11 +35,12 @@ The two example datasets alone are incomplete.
 
 1. From `~/src/system/ansible`, run `make personal-check`, review the diff
    and run `make personal`. This creates `/var/www/ch-energy` and configures
-   both Poletto vhosts. The original maxp.net service keeps running.
-2. Check the MapTiler browser key's allowed origins for
-   `https://stage.poletto.org` and `https://poletto.org`. Keep the existing
-   origin during the transition. The browser fetches this key directly.
-3. In `~/src/climate/ch-energy`, run the following between scheduled imports.
+   both Poletto vhosts.
+2. Put the MapTiler browser key in `app/maptiler-key.txt` on the Mac. Allow
+   `https://stage.poletto.org` and `https://poletto.org` as origins. If you
+   have a backup of the geocoding cache, restore it to
+   `app/data/geocode-cache.txt` to speed up the first import.
+3. In `~/src/climate/ch-energy`, run these commands.
 
    ```sh
    make deploy-importer
@@ -47,29 +48,24 @@ The two example datasets alone are incomplete.
    make deploy-staging
    ```
 
-   The seed copies the current VM's key, geocoding cache, three compressed
-   datasets and update date from `/var/www/maxp/html/ch-energy/`. It leaves
-   the old installation intact and refuses to replace an existing setup.
-   The new importer uses the separate Docker tag `ch-energy-importer:poletto` so
-   the old cron jobs can continue to use their existing image.
+   `make seed-data` uploads the browser key and, if available, the private
+   cache. It preserves any existing VM cache and runs the first import on the
+   VM. It refuses to replace an existing key or published data directory.
+   If the import fails after the key is installed, fix the cause and retry
+   with `make refresh-data`.
 4. Open <https://stage.poletto.org/ch-energy/> with the preview login.
    Check that tiles, facility markers, both charts and the update date load.
-   Run `make refresh-data` to test the new importer and check staging again.
-5. Run `make deploy-prod`. After promotion succeeds, this switches the VM
-   user's existing CH Energy jobs to `make update-shared` in the new importer
-   directory, keeping their schedules and logging. With no previous job it
-   installs a daily 06:24 server-time import. Repeating the command leaves
-   an already configured crontab untouched. Skip `make setup-cron`, which
-   schedules a standalone local import.
-6. Verify <https://poletto.org/ch-energy/> and a saved `?s=` URL. From
-   `~/src/system/ansible`, review `make maxpdotnet-check` and apply
-   `make maxpdotnet`. Check the old bookmark and the redirect before
-   publishing the updated maxp.net homepage. Verify the next scheduled update.
+5. Run `make deploy-prod`. After promotion, this installs a daily 06:24
+   server-time import if no schedule exists. It preserves existing CH Energy
+   schedules and logging. Skip `make setup-cron`, which schedules a standalone
+   local import.
+6. Verify <https://poletto.org/ch-energy/>, a saved `?s=` URL and the next
+   scheduled update. The maxp.net redirects are managed by `maxpdotnet.yml`
+   in `~/src/system/ansible`.
 
 If cron setup fails, the UI has already been promoted. Check the import
-user's crontab before switching the redirect. Unrecognized import commands
-and conflicting log destinations require review. Rerun `make deploy-prod`
-with the same staged release to retry.
+user's crontab for unrecognized commands or conflicting log destinations.
+Rerun `make deploy-prod` with the same staged release to retry.
 
 ## Data maintenance
 
